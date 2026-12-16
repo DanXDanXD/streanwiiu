@@ -1,0 +1,108 @@
+#include "config.h"
+#include "globals.h"
+#include "logger.h"
+
+#include <wups/config/WUPSConfigItemBoolean.h>
+#include <wups/config/WUPSConfigItemMultipleValues.h>
+#include <wups/storage.h>
+
+#include <string_view>
+
+static void boolItemChanged(ConfigItemBoolean *item, bool newValue) {
+    if (!item || !item->identifier) {
+        return;
+    }
+    if (std::string_view(ENABLED_CONFIG_STRING) == item->identifier) {
+        gEnabled = newValue;
+    } else {
+        return;
+    }
+    WUPSStorageError err;
+    if ((err = WUPSStorageAPI::Store(item->identifier, newValue)) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to store \"%s\": %s (%d)", item->identifier, WUPSStorageAPI_GetStatusStr(err), err);
+    }
+}
+
+static void multiItemChanged(ConfigItemMultipleValues *item, uint32_t newValue) {
+    if (!item || !item->identifier) {
+        return;
+    }
+    if (std::string_view(SCREEN_CONFIG_STRING) == item->identifier) {
+        gScreen = newValue;
+    } else if (std::string_view(RESOLUTION_CONFIG_STRING) == item->identifier) {
+        gResolution = newValue;
+    } else {
+        return;
+    }
+    WUPSStorageError err;
+    if ((err = WUPSStorageAPI::Store(item->identifier, newValue)) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to store \"%s\": %s (%d)", item->identifier, WUPSStorageAPI_GetStatusStr(err), err);
+    }
+}
+
+WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle rootHandle) {
+    try {
+        WUPSConfigCategory root = WUPSConfigCategory(rootHandle);
+
+        root.add(WUPSConfigItemBoolean::Create(ENABLED_CONFIG_STRING,
+                                               "Streaming enabled",
+                                               DEFAULT_ENABLED, gEnabled,
+                                               &boolItemChanged));
+
+        constexpr WUPSConfigItemMultipleValues::ValuePair screenMap[] = {
+                {STREAMING_SCREEN_DRC, "Gamepad"},
+                {STREAMING_SCREEN_TV, "TV"},
+        };
+        root.add(WUPSConfigItemMultipleValues::CreateFromValue(SCREEN_CONFIG_STRING,
+                                                               "Screen to stream",
+                                                               DEFAULT_SCREEN, gScreen,
+                                                               screenMap,
+                                                               &multiItemChanged));
+
+        constexpr WUPSConfigItemMultipleValues::ValuePair resolutionMap[] = {
+                {STREAMING_RESOLUTION_240P, "240p (320x180)"},
+                {STREAMING_RESOLUTION_360P, "360p (640x360)"},
+                {STREAMING_RESOLUTION_480P, "480p (854x480)"},
+        };
+        root.add(WUPSConfigItemMultipleValues::CreateFromValue(RESOLUTION_CONFIG_STRING,
+                                                               "Streaming resolution",
+                                                               DEFAULT_RESOLUTION, gResolution,
+                                                               resolutionMap,
+                                                               &multiItemChanged));
+    } catch (std::exception &e) {
+        OSReport("[ScreenStreaming] Exception: %s\n", e.what());
+        return WUPSCONFIG_API_CALLBACK_RESULT_ERROR;
+    }
+    return WUPSCONFIG_API_CALLBACK_RESULT_SUCCESS;
+}
+
+void ConfigMenuClosedCallback() {
+    WUPSStorageError err;
+    if ((err = WUPSStorageAPI::SaveStorage()) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to save storage: %s (%d)", WUPSStorageAPI_GetStatusStr(err), err);
+    }
+}
+
+void LoadConfigFromStorage() {
+    WUPSStorageError err;
+    if ((err = WUPSStorageAPI::GetOrStoreDefault(ENABLED_CONFIG_STRING, gEnabled, static_cast<bool>(DEFAULT_ENABLED))) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to get or create \"%s\": %s (%d)", ENABLED_CONFIG_STRING, WUPSStorageAPI_GetStatusStr(err), err);
+    }
+    if ((err = WUPSStorageAPI::GetOrStoreDefault(SCREEN_CONFIG_STRING, gScreen, static_cast<uint32_t>(DEFAULT_SCREEN))) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to get or create \"%s\": %s (%d)", SCREEN_CONFIG_STRING, WUPSStorageAPI_GetStatusStr(err), err);
+    }
+    if ((err = WUPSStorageAPI::GetOrStoreDefault(RESOLUTION_CONFIG_STRING, gResolution, static_cast<uint32_t>(DEFAULT_RESOLUTION))) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to get or create \"%s\": %s (%d)", RESOLUTION_CONFIG_STRING, WUPSStorageAPI_GetStatusStr(err), err);
+    }
+    if ((err = WUPSStorageAPI::SaveStorage()) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to save storage: %s (%d)", WUPSStorageAPI_GetStatusStr(err), err);
+    }
+
+    // Valores invalidos no arquivo de storage -> volta ao padrao.
+    if (gScreen > STREAMING_SCREEN_TV) {
+        gScreen = DEFAULT_SCREEN;
+    }
+    if (gResolution < STREAMING_RESOLUTION_240P || gResolution > STREAMING_RESOLUTION_480P) {
+        gResolution = DEFAULT_RESOLUTION;
+    }
+}

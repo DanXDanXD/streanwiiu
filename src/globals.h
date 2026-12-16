@@ -1,0 +1,25 @@
+#pragma once
+
+#include <stdint.h>
+
+#define STREAMING_SCREEN_DRC 0u
+#define STREAMING_SCREEN_TV  1u
+
+#define STREAMING_RESOLUTION_240P 1u // 320x180 (padrao)
+#define STREAMING_RESOLUTION_360P 2u // 640x360
+#define STREAMING_RESOLUTION_480P 3u // 854x480
+
+#define DEFAULT_ENABLED    true
+#define DEFAULT_SCREEN     STREAMING_SCREEN_DRC
+#define DEFAULT_RESOLUTION STREAMING_RESOLUTION_240P
+
+#define HEARTBEAT_TCP_PORT 8092 // PC -> Wii U: ping 0x15, resposta 0x16
+#define VIDEO_UDP_PORT     9445 // Wii U -> PC: frames JPEG
+
+// Configuracoes (salvas no storage do WUPS e editaveis no menu L+D-Pad Down+Minus)
+extern bool gEnabled;
+extern uint32_t gScreen;
+extern uint32_t gResolution;
+
+// true quando o app atual esta em primeiro plano (nao e enviado video no HOME menu)
+extern volatile bool gAppForeground;
