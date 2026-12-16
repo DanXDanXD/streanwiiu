@@ -1,0 +1,41 @@
+diff --git a/src/HeartBeatServer.cpp b/src/HeartBeatServer.cpp
+index 8393efe..c5e4ad8 100644
+--- a/src/HeartBeatServer.cpp
++++ b/src/HeartBeatServer.cpp
+@@ -29,6 +29,10 @@
+ #include <coreinit/time.h>
+ 
+ 
++// Se o cliente ficar esse tempo sem enviar nada, a conexao e encerrada.
++// Os clientes (Java e Wii U Stream Client) enviam um ping a cada ~1 segundo.
++#define HEARTBEAT_TIMEOUT_MS 6000
++
+ HeartBeatServer * HeartBeatServer::instance = NULL;
+ 
+ HeartBeatServer::HeartBeatServer(int32_t port): TCPServer(port,HeartBeatServer::getPriority()) {
+@@ -45,6 +49,7 @@ HeartBeatServer::~HeartBeatServer() {
+ BOOL HeartBeatServer::whileLoop() {
+     int32_t ret;
+     int32_t clientfd = getClientFD();
++    OSTime lastActivity = OSGetTime();
+ 
+     while (1) {
+         if(shouldExit()) {
+@@ -55,9 +60,17 @@ BOOL HeartBeatServer::whileLoop() {
+             if(socketlasterr() != 6) {
+                 return false;
+             }
++            // Cliente sumiu sem fechar a conexao (PC travou, rede caiu...):
++            // sem isso o plugin continuava codificando video e nao aceitava
++            // nenhum novo cliente (so atende uma conexao por vez).
++            if((OSGetTime() - lastActivity) > OSMillisecondsToTicks(HEARTBEAT_TIMEOUT_MS)) {
++                DEBUG_FUNCTION_LINE("No heartbeat for %d ms, closing connection\n", HEARTBEAT_TIMEOUT_MS);
++                return false;
++            }
+             OSSleepTicks(OSMillisecondsToTicks(1000));
+             continue;
+         }
++        lastActivity = OSGetTime();
+         if(ret == 0x15) {
+             sendbyte(clientfd,0x16);
+         }
