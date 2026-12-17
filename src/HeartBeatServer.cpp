@@ -1,7 +1,9 @@
 #include "HeartBeatServer.h"
 #include "StreamSink.h"
+#include "diag.h"
 #include "logger.h"
 #include "net_utils.h"
+#include "streaming.h"
 
 #include <sys/types.h>
 #include <arpa/inet.h>
@@ -15,7 +17,7 @@
 #include <unistd.h>
 
 HeartBeatServer::HeartBeatServer(const uint16_t port)
-    : CThread(CThread::eAttributeNone, 31, 0x10000, nullptr, nullptr, "ScreenStreaming-Heartbeat"),
+    : CThread(CThread::eAttributeNone, 16, 0x10000, nullptr, nullptr, "ScreenStreaming-Heartbeat"),
       mPort(port) {
     resumeThread();
 }
@@ -122,6 +124,13 @@ void HeartBeatServer::serveClient(const int clientSocket, const uint32_t clientI
         lastActivity = OSGetTime();
         if (value == HEARTBEAT_PING) {
             if (!netSendByte(clientSocket, HEARTBEAT_PONG)) {
+                break;
+            }
+        } else if (value == HEARTBEAT_STATUS) {
+            uint32_t words[DIAG_WORDS];
+            StreamingFillDiag(words);
+            if (!netSendByte(clientSocket, HEARTBEAT_STATUS_ACK) ||
+                !netSendAll(clientSocket, reinterpret_cast<const uint8_t *>(words), sizeof(words))) {
                 break;
             }
         }

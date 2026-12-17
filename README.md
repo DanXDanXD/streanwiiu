@@ -29,6 +29,19 @@ Remova o antigo `screenstreaming.mod` (não funciona no Aroma). Para desinstalar
   Libere o UDP 9445 no firewall do Windows (rede privada).
 - O vídeo só é enviado com o app em primeiro plano (o menu HOME não é transmitido).
 
+## Novidades da v0.5 (conexão estável em jogos)
+- **Corrige a conexão caindo em jogos:** a thread de rede agora tem prioridade 16 (igual à dos jogos);
+  antes era 31 (a mais baixa) e não recebia CPU em jogos pesados. Timeout do heartbeat: 20 s.
+- Nova opção **Encoder priority**: Game first / Balanced (padrão) / Stream first. Vale na próxima
+  abertura de app. "Stream first" dá mais FPS, mas pode deixar o jogo mais lento.
+
+## Novidades da v0.4 (diagnóstico + jogos)
+- **Screen to stream: Auto.** Transmite o Gamepad e, se o jogo não desenhar nele, usa a TV.
+  (Muitos jogos só desenham na TV: com "Gamepad" selecionado, ficava sem imagem.)
+- Não depende mais do estado "primeiro plano" (pouco confiável em jogos).
+- **Diagnóstico remoto:** o app de PC (v1.1+) pede contadores ao plugin (byte 0x17 -> 0x18 + 40 bytes)
+  e mostra na tela o que está acontecendo, com dicas em português. Clientes antigos continuam funcionando.
+
 ## Novidades da v0.3 (mais FPS)
 - **Não captura o frame quando todos os encoders estão ocupados** (antes copiava pela GPU e descartava).
 - **JPEG com DCT rápida** (`TJFLAG_FASTDCT`): codifica mais rápido com perda mínima de qualidade.

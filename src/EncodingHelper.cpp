@@ -1,6 +1,7 @@
 #include "EncodingHelper.h"
 #include "JpegInformation.h"
 #include "StreamSink.h"
+#include "globals.h"
 #include "logger.h"
 
 #include <coreinit/cache.h>
@@ -19,6 +20,17 @@
 extern int32_t curQuality; // ajustada dinamicamente em stream_utils.cpp
 
 namespace {
+    int32_t encoderPriority() {
+        switch (gEncoderPriority) {
+            case STREAMING_PRIORITY_STREAM_FIRST:
+                return 16;
+            case STREAMING_PRIORITY_BALANCED:
+                return 22;
+            default:
+                return 31;
+        }
+    }
+
     JpegInformation *convertToJpeg(uint8_t *sourceBuffer, const uint32_t width, const uint32_t height, const uint32_t pitch, const uint32_t format, const int quality) {
         if (sourceBuffer == nullptr) {
             return nullptr;
@@ -52,7 +64,7 @@ namespace {
 } // namespace
 
 EncodingHelper::EncodingHelper()
-    : CThread(CThread::eAttributeAffCore0 | CThread::eAttributeAffCore2, 31, 0x40000, nullptr, nullptr, "ScreenStreaming-Encoder") {
+    : CThread(CThread::eAttributeAffCore0 | CThread::eAttributeAffCore2, encoderPriority(), 0x40000, nullptr, nullptr, "ScreenStreaming-Encoder") {
     OSInitMessageQueue(&mQueue, mMessages, QUEUE_SIZE);
     resumeThread();
 }

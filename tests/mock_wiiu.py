@@ -35,6 +35,11 @@ class MockWiiU:
         self.sent_crcs = set()
         self.rnd = random.Random(seed)
         self.mute_pings = False
+        self.pong_delay = 0.0               # simula plugin sem CPU (resposta atrasada)
+        self.mute_video = False             # simula 'conectado mas sem imagem'
+        self.tv_per_reply = 0               # incrementa o contador de frames da TV a cada resposta
+        self.diag_enabled = False           # simula plugin v0.4+ (responde 0x17 com 0x18 + diag)
+        self.diag_words = [4, 0b111, 0, 60, 0, 0, 0, (1280 << 16) | 720, 26, 1 | (50 << 8) | (0 << 16) | (1 << 20) | (2 << 24)]
         self.connections = 0
         self._stop = threading.Event()
         self._conn = None
@@ -76,7 +81,12 @@ class MockWiiU:
                 if not b:
                     break
                 if b[0] == 0x15 and not self.mute_pings:
+                    if self.pong_delay: time.sleep(self.pong_delay)
                     try: conn.sendall(b"\x16")
+                    except OSError: break
+                elif b[0] == 0x17 and self.diag_enabled and not self.mute_pings:
+                    self.diag_words[3] += self.tv_per_reply
+                    try: conn.sendall(b"\x18" + struct.pack(">10I", *self.diag_words))
                     except OSError: break
             streaming.set(); t.join(2)
             try: conn.close()
@@ -87,6 +97,8 @@ class MockWiiU:
         u = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         i = 0
         while not done.is_set() and not self._stop.is_set():
+            if self.mute_video:
+                time.sleep(0.1); continue
             jpeg = self.frames[i % len(self.frames)]; i += 1
             self.sent_crcs.add(zlib.crc32(jpeg) & 0xFFFFFFFF)
             for d in datagrams_for(jpeg):

@@ -2,6 +2,7 @@
 #include "EncodingHelper.h"
 #include "HeartBeatServer.h"
 #include "StreamSink.h"
+#include "diag.h"
 #include "globals.h"
 #include "logger.h"
 
@@ -105,4 +106,30 @@ bool StreamingQueueFrame(GX2ColorBuffer *colorBuffer) {
         }
     }
     return false;
+}
+
+void StreamingFillDiag(uint32_t *out) {
+    uint32_t flags = 0;
+    if (gEnabled) {
+        flags |= 1u << 0;
+    }
+    if (gAppForeground) {
+        flags |= 1u << 1;
+    }
+    if (sActive) {
+        flags |= 1u << 2;
+    }
+    out[0] = DIAG_MAGIC;
+    out[1] = flags;
+    out[2] = gDiag.hookCallsDrc;
+    out[3] = gDiag.hookCallsTv;
+    out[4] = gDiag.framesQueued;
+    out[5] = gDiag.framesSkippedBusy;
+    out[6] = gDiag.copyFailures;
+    out[7] = gDiag.srcWidthHeight;
+    out[8] = gDiag.srcFormat;
+    extern int32_t curQuality;
+    out[9] = (gDiag.srcAA & 0xFF) | ((static_cast<uint32_t>(curQuality) & 0xFF) << 8) |
+             ((gScreen & 0xF) << 16) | ((gResolution & 0xF) << 20) | ((sEncoderCount & 0xF) << 24) |
+             ((gEncoderPriority & 0xF) << 28);
 }

@@ -1,5 +1,6 @@
 #include "stream_utils.h"
 #include "EncodingHelper.h"
+#include "diag.h"
 #include "globals.h"
 #include "logger.h"
 #include "streaming.h"
@@ -124,14 +125,20 @@ bool streamVideo(GX2ColorBuffer *srcBuffer) {
         return false;
     }
 
+    gDiag.srcWidthHeight = (srcBuffer->surface.width << 16) | (srcBuffer->surface.height & 0xFFFF);
+    gDiag.srcFormat      = static_cast<uint32_t>(srcBuffer->surface.format);
+    gDiag.srcAA          = static_cast<uint32_t>(srcBuffer->surface.aa);
+
     // Todos os encoders ocupados: nao vale a pena copiar o frame pela GPU so para descarta-lo.
     if (!StreamingEncoderAvailable()) {
+        gDiag.framesSkippedBusy++;
         countFrame(true);
         return false;
     }
 
     auto *colorBuffer = static_cast<GX2ColorBuffer *>(memalign(0x40, sizeof(GX2ColorBuffer)));
     if (colorBuffer == nullptr) {
+        gDiag.copyFailures++;
         LOG_ERR("Failed to allocate the color buffer");
         return false;
     }
@@ -148,6 +155,7 @@ bool streamVideo(GX2ColorBuffer *srcBuffer) {
     }
 
     if (!copyBuffer(srcBuffer, colorBuffer, width, height)) {
+        gDiag.copyFailures++;
         EncodingHelper::freeFrame(colorBuffer);
         return false;
     }
@@ -164,6 +172,8 @@ bool streamVideo(GX2ColorBuffer *srcBuffer) {
         // Nenhum encoder livre (corrida rara): descarta este frame.
         EncodingHelper::freeFrame(colorBuffer);
         result = false;
+    } else {
+        gDiag.framesQueued++;
     }
     countFrame(!result);
     return result;

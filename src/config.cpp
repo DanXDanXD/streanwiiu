@@ -33,6 +33,8 @@ static void multiItemChanged(ConfigItemMultipleValues *item, uint32_t newValue) 
         gResolution = newValue;
     } else if (std::string_view(ENCODERS_CONFIG_STRING) == item->identifier) {
         gEncoderThreads = newValue;
+    } else if (std::string_view(PRIORITY_CONFIG_STRING) == item->identifier) {
+        gEncoderPriority = newValue;
     } else {
         return;
     }
@@ -54,6 +56,7 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
         constexpr WUPSConfigItemMultipleValues::ValuePair screenMap[] = {
                 {STREAMING_SCREEN_DRC, "Gamepad"},
                 {STREAMING_SCREEN_TV, "TV"},
+                {STREAMING_SCREEN_AUTO, "Auto (Gamepad, else TV)"},
         };
         root.add(WUPSConfigItemMultipleValues::CreateFromValue(SCREEN_CONFIG_STRING,
                                                                "Screen to stream",
@@ -80,6 +83,17 @@ WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle ro
                                                                "Encoder threads (next app start)",
                                                                DEFAULT_ENCODER_THREADS, gEncoderThreads,
                                                                encodersMap,
+                                                               &multiItemChanged));
+
+        constexpr WUPSConfigItemMultipleValues::ValuePair priorityMap[] = {
+                {STREAMING_PRIORITY_GAME_FIRST, "Game first (low FPS in heavy games)"},
+                {STREAMING_PRIORITY_BALANCED, "Balanced"},
+                {STREAMING_PRIORITY_STREAM_FIRST, "Stream first (may slow the game)"},
+        };
+        root.add(WUPSConfigItemMultipleValues::CreateFromValue(PRIORITY_CONFIG_STRING,
+                                                               "Encoder priority (next app start)",
+                                                               DEFAULT_ENCODER_PRIORITY, gEncoderPriority,
+                                                               priorityMap,
                                                                &multiItemChanged));
     } catch (std::exception &e) {
         OSReport("[ScreenStreaming] Exception: %s\n", e.what());
@@ -109,13 +123,19 @@ void LoadConfigFromStorage() {
     if ((err = WUPSStorageAPI::GetOrStoreDefault(ENCODERS_CONFIG_STRING, gEncoderThreads, static_cast<uint32_t>(DEFAULT_ENCODER_THREADS))) != WUPS_STORAGE_ERROR_SUCCESS) {
         LOG_ERR("Failed to get or create \"%s\": %s (%d)", ENCODERS_CONFIG_STRING, WUPSStorageAPI_GetStatusStr(err), err);
     }
+    if ((err = WUPSStorageAPI::GetOrStoreDefault(PRIORITY_CONFIG_STRING, gEncoderPriority, static_cast<uint32_t>(DEFAULT_ENCODER_PRIORITY))) != WUPS_STORAGE_ERROR_SUCCESS) {
+        LOG_ERR("Failed to get or create \"%s\": %s (%d)", PRIORITY_CONFIG_STRING, WUPSStorageAPI_GetStatusStr(err), err);
+    }
     if ((err = WUPSStorageAPI::SaveStorage()) != WUPS_STORAGE_ERROR_SUCCESS) {
         LOG_ERR("Failed to save storage: %s (%d)", WUPSStorageAPI_GetStatusStr(err), err);
     }
 
     // Valores invalidos no arquivo de storage -> volta ao padrao.
-    if (gScreen > STREAMING_SCREEN_TV) {
+    if (gScreen > STREAMING_SCREEN_AUTO) {
         gScreen = DEFAULT_SCREEN;
+    }
+    if (gEncoderPriority > STREAMING_PRIORITY_STREAM_FIRST) {
+        gEncoderPriority = DEFAULT_ENCODER_PRIORITY;
     }
     if (gEncoderThreads < 1 || gEncoderThreads > MAX_ENCODER_THREADS) {
         gEncoderThreads = DEFAULT_ENCODER_THREADS;

@@ -6,6 +6,7 @@
 #define SCREEN_CONFIG_STRING     "screen"
 #define RESOLUTION_CONFIG_STRING "resolution"
 #define ENCODERS_CONFIG_STRING   "encoders"
+#define PRIORITY_CONFIG_STRING   "priority"
 
 WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle rootHandle);
 

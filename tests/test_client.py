@@ -1,7 +1,7 @@
 import os, random, sys, time, unittest, zlib
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), ".."))
 sys.path.insert(0, os.path.dirname(__file__))
-from wiiu_stream_client import FrameAssembler, StreamClient
+from wiiu_stream_client import FrameAssembler, StreamClient, parse_diag, diag_rates, diag_hint, diag_text
 from mock_wiiu import MockWiiU, make_frames, datagrams_for
 from PIL import Image
 import io, struct
@@ -79,7 +79,8 @@ class EndToEnd(unittest.TestCase):
     def setUp(self):
         self.mock = MockWiiU(loss=0.02).start()
         self.frames, self.events = [], []
-        self.c = StreamClient("127.0.0.1", self.frames.append, lambda s, t: self.events.append(s))
+        self.c = StreamClient("127.0.0.1", self.frames.append,
+                              lambda s, t: self.events.append(s), pong_timeout=2.0)
         self.assertTrue(self.c.start())
     def tearDown(self):
         self.c.stop(); self.mock.stop()
@@ -112,10 +113,96 @@ class EndToEnd(unittest.TestCase):
         self.assertTrue(self.wait(lambda: self.mock.connections >= 2, 12))
         self.assertTrue(self.wait(lambda: len(self.frames) >= n + 20, 12))
 
+    def test_tolerates_slow_plugin_without_disconnecting(self):
+        """Jogo pesado: plugin demora 3 s para responder. Com timeout de 6 s nao pode cair."""
+        self.c.stop()
+        self.mock.pong_delay = 3.0
+        self.events.clear()
+        self.c = StreamClient("127.0.0.1", self.frames.append,
+                              lambda s, t: self.events.append(s), pong_timeout=6.0)
+        self.assertTrue(self.c.start())
+        self.assertTrue(self.wait(lambda: "connected" in self.events))
+        time.sleep(9)
+        self.assertNotIn("disconnected", self.events)
+        self.assertEqual(self.c.reconnects, 0)
+
+    def test_timeout_reasons_are_distinct(self):
+        msgs = []
+        c = StreamClient("127.0.0.1", lambda j: None, lambda s, t: msgs.append((s, t)),
+                         tcp_port=8092, udp_port=9446, pong_timeout=1.5)
+        # sem servidor na porta -> recusado; com pings mudos -> "parou de responder"
+        self.mock.mute_pings = True
+        self.assertTrue(c.start())
+        self.assertTrue(self.wait(lambda: any(s == "disconnected" for s, _ in msgs), 8))
+        c.stop()
+        text = [t for s, t in msgs if s == "disconnected"][0]
+        self.assertIn("parou de responder", text)
+        self.assertIn("reconexao #1", text)
+
     def test_port_in_use_reports_error(self):
         ev = []
         c2 = StreamClient("127.0.0.1", lambda j: None, lambda s, t: ev.append(s))
         self.assertFalse(c2.start()); self.assertEqual(ev, ["error"])
+
+
+class DiagTests(unittest.TestCase):
+    def _client(self, diag):
+        self.mock = MockWiiU(loss=0.0)
+        self.mock.diag_enabled = diag
+        self.mock.start()
+        self.frames, self.events = [], []
+        self.c = StreamClient("127.0.0.1", self.frames.append, lambda s, t: self.events.append(s))
+        self.assertTrue(self.c.start())
+    def tearDown(self):
+        if hasattr(self, "c"):
+            self.c.stop(); self.mock.stop()
+    def wait(self, cond, t=10):
+        end = time.time() + t
+        while time.time() < end and not cond(): time.sleep(0.05)
+        return cond()
+
+    def test_new_plugin_reports_diag_and_keeps_streaming(self):
+        self._client(True)
+        self.assertTrue(self.wait(lambda: self.c.diag is not None))
+        self.assertTrue(self.c.diag_supported)
+        d = self.c.diag
+        self.assertEqual((d["width"], d["height"], d["screen"], d["resolution"], d["encoders"], d["quality"]),
+                         (1280, 720, 0, 1, 2, 50))
+        time.sleep(3.5)                                # diag tambem serve de heartbeat
+        self.assertEqual(self.mock.connections, 1)
+        self.assertGreater(len(self.frames), 40)
+        self.assertNotIn("disconnected", self.events)
+
+    def test_old_plugin_without_diag_still_works(self):
+        self._client(False)
+        self.assertTrue(self.wait(lambda: self.c.diag_supported is False, 6))
+        self.assertIsNone(self.c.diag)
+        time.sleep(3.5)
+        self.assertEqual(self.mock.connections, 1)     # sem reconexao
+        self.assertGreater(len(self.frames), 40)
+
+    def test_hints(self):
+        def mk(**kw):
+            w = [4, 0b111, 0, 0, 0, 0, 0, (854 << 16) | 480, 26, 0]
+            d = parse_diag(__import__("struct").pack(">10I", *w)); d.update(kw); return d
+        zero = {"hook_drc": 0, "hook_tv": 0, "queued": 0, "skipped": 0, "copy_fail": 0}
+        # jogo so na TV com "Gamepad" selecionado
+        self.assertIn("TV ou Auto", diag_hint(mk(screen=0), dict(zero, hook_tv=60)))
+        # jogo so no Gamepad com "TV" selecionado
+        self.assertIn("Gamepad ou Auto", diag_hint(mk(screen=1), dict(zero, hook_drc=60)))
+        # nada chega no hook
+        self.assertIn("nao esta recebendo", diag_hint(mk(screen=2), zero))
+        # falha ao copiar
+        self.assertIn("nao consegue copiar", diag_hint(mk(screen=0), dict(zero, hook_drc=60, copy_fail=60)))
+        # desligado
+        self.assertIn("DESLIGADO", diag_hint(mk(enabled=False), zero))
+        # tudo normal
+        self.assertIsNone(diag_hint(mk(screen=0), dict(zero, hook_drc=60, queued=30, skipped=30)))
+
+    def test_counter_wraparound(self):
+        a = parse_diag(__import__("struct").pack(">10I", 4, 7, 0xFFFFFFF0, 0, 0, 0, 0, 0, 0, 0))
+        b = parse_diag(__import__("struct").pack(">10I", 4, 7, 0x00000010, 0, 0, 0, 0, 0, 0, 0))
+        self.assertAlmostEqual(diag_rates(b, a, 1.0)["hook_drc"], 32.0)
 
 
 if __name__ == "__main__":
