@@ -15,6 +15,11 @@ public:
     // Se retornar false (fila cheia), o chamador continua dono e deve liberar o buffer.
     bool queueFrame(GX2ColorBuffer *colorBuffer);
 
+    // true se este encoder pode receber um frame agora (nao esta codificando nem com fila cheia).
+    bool isIdle() const {
+        return !mBusy;
+    }
+
     // Libera o GX2ColorBuffer e a imagem (memoria mapeada para GX2).
     static void freeFrame(GX2ColorBuffer *colorBuffer);
 
@@ -25,4 +30,5 @@ private:
     OSMessageQueue mQueue;
     OSMessage mMessages[QUEUE_SIZE];
     volatile bool mExitRequested = false;
+    volatile bool mBusy          = false;
 };

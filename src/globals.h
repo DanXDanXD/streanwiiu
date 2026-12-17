@@ -12,6 +12,8 @@
 #define DEFAULT_ENABLED    true
 #define DEFAULT_SCREEN     STREAMING_SCREEN_DRC
 #define DEFAULT_RESOLUTION STREAMING_RESOLUTION_240P
+#define DEFAULT_ENCODER_THREADS 2u
+#define MAX_ENCODER_THREADS     2u
 
 #define HEARTBEAT_TCP_PORT 8092 // PC -> Wii U: ping 0x15, resposta 0x16
 #define VIDEO_UDP_PORT     9445 // Wii U -> PC: frames JPEG
@@ -20,6 +22,7 @@
 extern bool gEnabled;
 extern uint32_t gScreen;
 extern uint32_t gResolution;
+extern uint32_t gEncoderThreads; // 1 ou 2 (vale a partir da proxima abertura de app)
 
 // true quando o app atual esta em primeiro plano (nao e enviado video no HOME menu)
 extern volatile bool gAppForeground;

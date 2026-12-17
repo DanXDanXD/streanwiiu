@@ -5,6 +5,7 @@
 #define ENABLED_CONFIG_STRING    "enabled"
 #define SCREEN_CONFIG_STRING     "screen"
 #define RESOLUTION_CONFIG_STRING "resolution"
+#define ENCODERS_CONFIG_STRING   "encoders"
 
 WUPSConfigAPICallbackStatus ConfigMenuOpenedCallback(WUPSConfigCategoryHandle rootHandle);
 

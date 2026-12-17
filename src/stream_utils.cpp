@@ -87,10 +87,46 @@ namespace {
         }
         return true;
     }
+
+    // Contabiliza o frame e, a cada ~60 frames, ajusta a qualidade JPEG pela taxa de descarte.
+    void countFrame(const bool skipped) {
+        sFrameCounter++;
+        if (skipped) {
+            sFrameCounterSkipped++;
+        }
+        if (sFrameCounter % 60 != 0) {
+            return;
+        }
+        const int32_t ratio    = static_cast<int32_t>((100 * sFrameCounterSkipped) / sFrameCounter);
+        const int32_t oldValue = curQuality;
+        if (ratio > MAX_FRAME_DROPS_QUALITY) {
+            curQuality -= (ratio - MAX_FRAME_DROPS_QUALITY);
+        } else if (ratio < MIN_FRAME_DROPS_QUALITY) {
+            curQuality += STEP_QUALITY;
+        }
+        if (curQuality < MIN_QUALITY) {
+            curQuality = MIN_QUALITY;
+        }
+        if (curQuality > MAX_QUALITY) {
+            curQuality = MAX_QUALITY;
+        }
+        LOG_INFO("Streaming at %d fps", static_cast<int>(sFrameCounter - sFrameCounterSkipped));
+        sFrameCounter        = 0;
+        sFrameCounterSkipped = 0;
+        if (oldValue != curQuality) {
+            LOG_INFO("Quality is now at %d%%", curQuality);
+        }
+    }
 } // namespace
 
 bool streamVideo(GX2ColorBuffer *srcBuffer) {
     if (srcBuffer == nullptr || !StreamingClientConnected()) {
+        return false;
+    }
+
+    // Todos os encoders ocupados: nao vale a pena copiar o frame pela GPU so para descarta-lo.
+    if (!StreamingEncoderAvailable()) {
+        countFrame(true);
         return false;
     }
 
@@ -123,35 +159,12 @@ bool streamVideo(GX2ColorBuffer *srcBuffer) {
     DCFlushRange(colorBuffer, sizeof(GX2ColorBuffer));
     DCFlushRange(&(colorBuffer->surface), sizeof(GX2Surface));
 
-    sFrameCounter++;
     bool result = true;
     if (!StreamingQueueFrame(colorBuffer)) {
-        // Encoder ainda ocupado com o frame anterior: descarta este.
-        sFrameCounterSkipped++;
+        // Nenhum encoder livre (corrida rara): descarta este frame.
         EncodingHelper::freeFrame(colorBuffer);
         result = false;
     }
-
-    if (sFrameCounter % 60 == 0) { // a cada ~1 segundo
-        const int32_t ratio    = static_cast<int32_t>((100 * sFrameCounterSkipped) / sFrameCounter);
-        const int32_t oldValue = curQuality;
-        if (ratio > MAX_FRAME_DROPS_QUALITY) {
-            curQuality -= (ratio - MAX_FRAME_DROPS_QUALITY);
-        } else if (ratio < MIN_FRAME_DROPS_QUALITY) {
-            curQuality += STEP_QUALITY;
-        }
-        if (curQuality < MIN_QUALITY) {
-            curQuality = MIN_QUALITY;
-        }
-        if (curQuality > MAX_QUALITY) {
-            curQuality = MAX_QUALITY;
-        }
-        LOG_INFO("Streaming at %d fps", static_cast<int>(sFrameCounter - sFrameCounterSkipped));
-        sFrameCounter        = 0;
-        sFrameCounterSkipped = 0;
-        if (oldValue != curQuality) {
-            LOG_INFO("Quality is now at %d%%", curQuality);
-        }
-    }
+    countFrame(!result);
     return result;
 }

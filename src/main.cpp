@@ -8,7 +8,7 @@
 
 WUPS_PLUGIN_NAME("Screen Streaming");
 WUPS_PLUGIN_DESCRIPTION("Streams the Gamepad/TV screen as JPEG over UDP to the Wii U Stream Client (PC).");
-WUPS_PLUGIN_VERSION("v0.2-aroma");
+WUPS_PLUGIN_VERSION("v0.3-aroma");
 WUPS_PLUGIN_AUTHOR("Maschell (Aroma port)");
 WUPS_PLUGIN_LICENSE("GPL");
 

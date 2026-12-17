@@ -29,6 +29,13 @@ Remova o antigo `screenstreaming.mod` (não funciona no Aroma). Para desinstalar
   Libere o UDP 9445 no firewall do Windows (rede privada).
 - O vídeo só é enviado com o app em primeiro plano (o menu HOME não é transmitido).
 
+## Novidades da v0.3 (mais FPS)
+- **Não captura o frame quando todos os encoders estão ocupados** (antes copiava pela GPU e descartava).
+- **JPEG com DCT rápida** (`TJFLAG_FASTDCT`): codifica mais rápido com perda mínima de qualidade.
+- **Opção "Encoder threads" (1 ou 2)** no menu. Padrão: 2. Vale a partir da próxima abertura de
+  jogo/app. Se o jogo ficar mais lento ou instável, volte para 1.
+- Dica: 240p é a resolução mais rápida; 480p limita em ~10 FPS no processador do Wii U.
+
 ## O que mudou em relação ao original
 - API nova do WUPS (config/storage/hooks) e sem `libutils`: servidor TCP e threads próprios.
 - Imagens do GX2 alocadas com **mapped memory** (necessário no Aroma; igual ao SwipSwapMe).

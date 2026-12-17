@@ -12,6 +12,10 @@
 #include <cstdlib>
 #include <turbojpeg.h>
 
+#ifndef TJFLAG_FASTDCT
+#define TJFLAG_FASTDCT 2048
+#endif
+
 extern int32_t curQuality; // ajustada dinamicamente em stream_utils.cpp
 
 namespace {
@@ -37,7 +41,7 @@ namespace {
         unsigned long jpegSize    = 0;
 
         const int result = tjCompress2(handle, sourceBuffer, static_cast<int>(width), static_cast<int>(pitch * nbands), static_cast<int>(height),
-                                       pixelFormat, &jpegBuf, &jpegSize, subsamp, quality, 0);
+                                       pixelFormat, &jpegBuf, &jpegSize, subsamp, quality, TJFLAG_FASTDCT);
         if (result != 0) {
             LOG_ERR("TurboJPEG error: %s", tjGetErrorStr());
             tjDestroy(handle);
@@ -69,7 +73,13 @@ bool EncodingHelper::queueFrame(GX2ColorBuffer *colorBuffer) {
     OSMessage message;
     message.message = reinterpret_cast<void *>(0x1337);
     message.args[1] = reinterpret_cast<uint32_t>(colorBuffer);
-    return OSSendMessage(&mQueue, &message, OS_MESSAGE_FLAGS_NONE) != FALSE;
+    mBusy           = true;
+    OSMemoryBarrier();
+    if (OSSendMessage(&mQueue, &message, OS_MESSAGE_FLAGS_NONE) == FALSE) {
+        mBusy = false;
+        return false;
+    }
+    return true;
 }
 
 void EncodingHelper::freeFrame(GX2ColorBuffer *colorBuffer) {
@@ -110,5 +120,7 @@ void EncodingHelper::executeThread() {
             }
         }
         freeFrame(colorBuffer);
+        mBusy = false;
+        OSMemoryBarrier();
     }
 }
